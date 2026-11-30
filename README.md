@@ -231,13 +231,34 @@ Instead, every successful run also saves a **"last good" copy** of the list in R
 
 This is the same "degrade, don't fail" approach I used for real-time GPS tracking at LoadingWalla, where tracking data must keep flowing even when one part of the system is down.
 
-## Design notes
+## My decisions & trade-offs
 
-- **Why the API waits for the workflow:** the endpoint must return the list, so it uses `client.workflow.execute` (start + wait for the result). Each run gets a unique workflow ID, so every request is visible in the Temporal UI.
-- **Pure merge logic:** `selectBestOffers` has no I/O, so it runs deterministically inside the workflow and is easy to unit test.
-- **Partial results over hard failure:** one supplier being down shouldn't take the whole search down; the client is told through `X-Failed-Suppliers`.
-- **Clean response body:** the body is exactly the array format from the brief; extra information goes in headers.
-- **Same Docker image for API and worker,** with a different command, keeps the build simple. The base image is Debian slim because the Temporal worker's native core does not support Alpine.
+**Why Temporal runs the comparison.** Calling two suppliers looks simple, but in production each call can be slow, time out or fail. Temporal gives me retries with backoff, timeouts and a full history of every run without writing that plumbing myself. In the Temporal UI (http://localhost:8233) you can open any request and see both supplier calls scheduled in the same step, which proves they run in parallel.
+
+**Why `Promise.allSettled`, not `Promise.all`.** With `Promise.all`, one failed supplier fails the whole search. With `allSettled`, I get both results, use whatever succeeded and report what failed in `X-Failed-Suppliers`. A user would rather see 5 hotels than an error page.
+
+**Why the API waits for the workflow.** The endpoint has to return the list, so it uses `client.workflow.execute` (start and wait). Each run gets its own workflow ID, so every request can be traced in the UI.
+
+**Why a Redis sorted set for price filtering.** The brief asks for filtering inside Redis. Storing each hotel with its price as the score means one `ZRANGE … BYSCORE` returns the matching hotels already sorted, in O(log N + M), instead of loading everything into Node and filtering in JavaScript. I used `ZRANGE … BYSCORE` rather than `ZRANGEBYSCORE` because the latter is deprecated since Redis 6.2. The full offer JSON sits in a hash next to it, so I only fetch the hotels that matched.
+
+**Why keep the merge logic pure.** `selectBestOffers` has no I/O, so it is deterministic inside the workflow and easy to unit test. Names are compared case- and space-insensitively, and on an exact price tie the higher commission wins, so the result never depends on which supplier answered first.
+
+**Why a stale fallback (beyond the brief).** One supplier down is handled by partial results. Both down is the real outage case, and a 503 there means an empty search page. Every good run also saves a 24-hour "last good" copy, which is served with `X-Data-Stale` and `X-Stale-Since` headers so the client can show "prices last updated at…". I handled real-time GPS ingestion at LoadingWalla the same way: degrade, don't fail.
+
+**Clean response body.** The body is exactly the array format from the brief; extra information (data source, failed suppliers, staleness) goes in headers so the contract doesn't change.
+
+**One Docker image for the API and the worker,** with a different start command, keeps the build simple. It uses Node 22 LTS on Debian slim, because the Temporal worker's native core doesn't run on Alpine.
+
+### What I'd change for production
+
+- Real supplier adapters, each with its own timeout and a circuit breaker, so a slow supplier is skipped quickly instead of retried on every request.
+- Refresh popular cities on a Temporal schedule, so most requests are served from Redis and never wait on suppliers.
+- Rate limiting and auth on `/api/hotels`, and the `/mock/*` toggles removed or disabled in production.
+- Metrics (supplier latency, failure rate, cache hit ratio) and alerts on top of the existing JSON logs.
+
+## How I used AI
+
+I used **Claude Code** as a pair programmer to move faster on scaffolding and boilerplate (project setup, Docker files, the Postman collection, test cases). I directed the structure and the decisions above: the partial-result behaviour, the stale fallback, keeping tests in a separate `tests/` folder, and moving to current standards (Node 22 LTS, ESLint 9 flat config, `ZRANGE … BYSCORE`). I reviewed every file and verified the result end to end myself: `docker compose up`, the Postman collection (all requests passing), 33 automated tests, ESLint and TypeScript checks, and the Temporal UI to confirm the supplier calls run in parallel.
 
 ## Environment variables
 
