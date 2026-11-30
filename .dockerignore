@@ -5,4 +5,4 @@ coverage
 .env
 *.log
 postman
-src/**/*.test.ts
+tests

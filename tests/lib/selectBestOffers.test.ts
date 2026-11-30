@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { selectBestOffers } from './selectBestOffers';
-import { supplierAHotels, supplierBHotels } from '../suppliers/data';
+import { selectBestOffers } from '../../src/lib/selectBestOffers';
+import { supplierAHotels, supplierBHotels } from '../../src/suppliers/data';
 
 const delhi = (list: typeof supplierAHotels) => list.filter((h) => h.city === 'delhi');
 

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import RedisMock from 'ioredis-mock';
 import type Redis from 'ioredis';
-import { HotelStore } from './hotelStore';
-import type { HotelOffer } from '../types';
+import { HotelStore } from '../../src/cache/hotelStore';
+import type { HotelOffer } from '../../src/types';
 
 const hotels: HotelOffer[] = [
   { name: 'Ibis', price: 2900, supplier: 'Supplier B', commissionPct: 10 },

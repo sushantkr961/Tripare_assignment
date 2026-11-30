@@ -189,7 +189,7 @@ npm run dev:worker              # terminal 4
 npm test
 ```
 
-33 tests (Vitest) cover the best-offer selection (overlaps, ties, case-insensitive names, single supplier, invalid data), the Redis price filtering (inclusive and open-ended ranges, empty results, TTLs, the stale copy), and the API end to end (response format, cache use, partial results, the stale fallback, validation, health states). Redis is mocked with `ioredis-mock` and the workflow with an in-process fake, so tests need no running services.
+33 tests (Vitest) cover the best-offer selection (overlaps, ties, case-insensitive names, single supplier, invalid data), the Redis price filtering (inclusive and open-ended ranges, empty results, TTLs, the stale copy), and the API end to end (response format, cache use, partial results, the stale fallback, validation, health states). Redis is mocked with `ioredis-mock` and the workflow with an in-process fake, so tests need no running services. Tests live in `tests/`, mirroring the `src/` folders.
 
 ---
 
@@ -211,6 +211,10 @@ src/
 ├── hotels/                   # /api/hotels route, validation, service
 ├── suppliers/                # mock supplier endpoints + static data
 └── health/routes.ts          # /health
+tests/
+├── app.test.ts               # API end to end (supertest)
+├── cache/hotelStore.test.ts  # Redis price filtering + stale copy
+└── lib/selectBestOffers.test.ts
 ```
 
 ## Stale fallback (beyond the brief)

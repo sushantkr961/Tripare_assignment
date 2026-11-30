@@ -10,7 +10,7 @@
     "dev:api": "tsx watch src/server.ts",
     "dev:worker": "tsx watch src/temporal/worker.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json"
   },
   "keywords": [
     "temporal",

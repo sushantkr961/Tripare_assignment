@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import RedisMock from 'ioredis-mock';
 import type Redis from 'ioredis';
-import { createApp } from './app';
-import { HotelStore } from './cache/hotelStore';
-import { HotelService } from './hotels/hotelService';
-import { selectBestOffers } from './lib/selectBestOffers';
-import { supplierAHotels, supplierBHotels } from './suppliers/data';
-import type { WorkflowResult } from './types';
+import { createApp } from '../src/app';
+import { HotelStore } from '../src/cache/hotelStore';
+import { HotelService } from '../src/hotels/hotelService';
+import { selectBestOffers } from '../src/lib/selectBestOffers';
+import { supplierAHotels, supplierBHotels } from '../src/suppliers/data';
+import type { WorkflowResult } from '../src/types';
 
 /**
  * API tests. The Temporal workflow is replaced by a fake that runs the same
