@@ -16,7 +16,7 @@ export interface HotelQueryResult {
  * - No price range: always run the Temporal workflow (fresh supplier data). The workflow
  *   also saves the list to Redis.
  * - With a price range: use the Redis copy if it exists, otherwise run the workflow first
- *   to fill Redis; the filtering itself always happens in Redis (ZRANGEBYSCORE).
+ *   to fill Redis; the filtering itself always happens in Redis (ZRANGE ... BYSCORE).
  * - If ALL suppliers are down: serve the last good list for the city from Redis
  *   (marked stale) instead of failing. With no last good list, the error is rethrown (503).
  */

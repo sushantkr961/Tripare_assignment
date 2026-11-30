@@ -18,7 +18,7 @@ export type StoreVariant = 'fresh' | 'stale';
  *   - stale expires after staleTtlSeconds (default 24 h) and is only read when
  *     ALL suppliers are down, so users still get the last known prices.
  *
- * Price filtering is a single ZRANGEBYSCORE on the sorted set (O(log N + M)),
+ * Price filtering is a single ZRANGE ... BYSCORE on the sorted set (O(log N + M)),
  * followed by HMGET for just the matching hotels.
  */
 export class HotelStore {
@@ -95,7 +95,8 @@ export class HotelStore {
     const lo = min === undefined ? '-inf' : String(min);
     const hi = max === undefined ? '+inf' : String(max);
 
-    const members = await this.redis.zrangebyscore(byPrice, lo, hi);
+    // ZRANGE ... BYSCORE (Redis 6.2+) replaces the deprecated ZRANGEBYSCORE.
+    const members = await this.redis.zrange(byPrice, lo, hi, 'BYSCORE');
     if (members.length === 0) return [];
 
     const values = await this.redis.hmget(data, ...members);
