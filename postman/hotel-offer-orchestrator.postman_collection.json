@@ -128,7 +128,7 @@
             }
           ]
         },
-        "description": "Price filtering is done inside Redis with ZRANGEBYSCORE on a sorted set (score = price)."
+        "description": "Price filtering is done inside Redis with ZRANGE ... BYSCORE on a sorted set (score = price)."
       }
     },
     {

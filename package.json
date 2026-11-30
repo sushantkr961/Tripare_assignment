@@ -10,7 +10,9 @@
     "dev:api": "tsx watch src/server.ts",
     "dev:worker": "tsx watch src/temporal/worker.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "keywords": [
     "temporal",
@@ -21,7 +23,7 @@
   "author": "Sushant Kumar",
   "license": "",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@temporalio/activity": "^1.11.0",
@@ -34,13 +36,17 @@
     "pino-http": "^10.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
     "@types/supertest": "^6.0.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
     "ioredis-mock": "^8.9.0",
     "supertest": "^7.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^2.1.0"
   }
 }

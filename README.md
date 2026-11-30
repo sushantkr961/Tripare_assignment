@@ -2,7 +2,7 @@
 
 Aggregates hotel offers from two suppliers, removes duplicate hotels, keeps the **best (cheapest) offer per hotel**, and lets clients **filter by price range inside Redis**. The comparison flow is orchestrated with **Temporal**.
 
-**Stack:** Node.js 20 · TypeScript · Express 5 · Temporal · Redis · Docker Compose
+**Stack:** Node.js 22 LTS · TypeScript · Express 5 · Temporal · Redis · Docker Compose
 
 ---
 
@@ -46,7 +46,7 @@ flowchart LR
     W -->|activity, in parallel| B[/GET /supplierB/hotels/]
     W -->|dedupe + pick cheapest| W
     W -->|activity: save| R[(Redis)]
-    API -->|minPrice / maxPrice: ZRANGEBYSCORE| R
+    API -->|minPrice / maxPrice: ZRANGE … BYSCORE| R
 ```
 
 ### Workflow: `hotelOffersWorkflow(city)`
@@ -72,7 +72,7 @@ flowchart LR
 | `hotels:{city}:fresh:meta` | String | marks the city as cached (even with 0 hotels) + `savedAt` |
 | `hotels:{city}:stale:*` | Same three keys | the **last good list**, kept for `STALE_TTL_SECONDS` (24 h) |
 
-- Price range query = `ZRANGEBYSCORE hotels:{city}:by_price <min> <max>` (O(log N + M), already sorted by price), then `HMGET` for only the matching hotels.
+- Price range query = `ZRANGE hotels:{city}:fresh:by_price <min> <max> BYSCORE` (O(log N + M), already sorted by price), then `HMGET` for only the matching hotels. `ZRANGE … BYSCORE` is the Redis 6.2+ replacement for the deprecated `ZRANGEBYSCORE`.
 - Both copies are written in one `MULTI/EXEC` transaction. The fresh copy expires after `CACHE_TTL_SECONDS` (default 300); the stale copy after `STALE_TTL_SECONDS` (default 86400).
 
 ---
@@ -171,7 +171,7 @@ The collection uses a `baseUrl` variable (default `http://localhost:3000`).
 
 ## Running locally without Docker
 
-Requirements: Node 20+, Redis, and the [Temporal CLI](https://docs.temporal.io/cli).
+Requirements: Node 22+, Redis, and the [Temporal CLI](https://docs.temporal.io/cli).
 
 ```bash
 npm install
@@ -186,7 +186,9 @@ npm run dev:worker              # terminal 4
 ## Tests
 
 ```bash
-npm test
+npm test          # 33 unit/API tests
+npm run lint      # ESLint (typescript-eslint, flat config)
+npm run typecheck # TypeScript, including tests
 ```
 
 33 tests (Vitest) cover the best-offer selection (overlaps, ties, case-insensitive names, single supplier, invalid data), the Redis price filtering (inclusive and open-ended ranges, empty results, TTLs, the stale copy), and the API end to end (response format, cache use, partial results, the stale fallback, validation, health states). Redis is mocked with `ioredis-mock` and the workflow with an in-process fake, so tests need no running services. Tests live in `tests/`, mirroring the `src/` folders.

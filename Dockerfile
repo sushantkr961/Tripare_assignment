@@ -1,5 +1,5 @@
 # ---- Build stage: install all deps and compile TypeScript ----
-FROM node:20-bookworm-slim AS build
+FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -9,7 +9,7 @@ RUN npm run build
 
 # ---- Runtime stage: production deps + compiled JS only ----
 # Debian (glibc) base: the Temporal worker's native core does not run on Alpine (musl).
-FROM node:20-bookworm-slim AS runtime
+FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./
