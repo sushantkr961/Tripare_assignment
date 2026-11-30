@@ -1,0 +1,665 @@
+{
+  "info": {
+    "name": "Hotel Offer Orchestrator",
+    "description": "Tripare.ai assignment. Run the requests in order (Collection Runner) against docker compose up.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health check (both suppliers up)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('reports both suppliers', () => { pm.expect(b.suppliers).to.have.keys('supplierA','supplierB'); });",
+              "pm.test('status is ok', () => pm.expect(b.status).to.eql('ok'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Health of Supplier A, Supplier B, Redis and Temporal."
+      }
+    },
+    {
+      "name": "2. Hotels - Delhi (overlapping suppliers)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const hotels = pm.response.json();",
+              "pm.test('is a non-empty array', () => { pm.expect(hotels).to.be.an('array').that.is.not.empty; });",
+              "pm.test('each hotel has name, price, supplier, commissionPct', () => hotels.forEach(h => pm.expect(h).to.have.all.keys('name','price','supplier','commissionPct')));",
+              "pm.test('hotel names are unique (deduplicated)', () => { const n = hotels.map(h => h.name.toLowerCase()); pm.expect(new Set(n).size).to.eql(n.length); });",
+              "pm.test('Holtin: cheaper Supplier B offer is selected', () => { const h = hotels.find(x => x.name === 'Holtin'); pm.expect(h.price).to.eql(5340); pm.expect(h.supplier).to.eql('Supplier B'); });",
+              "pm.test('Radison: cheaper Supplier A offer is selected', () => { const h = hotels.find(x => x.name === 'Radison'); pm.expect(h.price).to.eql(5900); pm.expect(h.supplier).to.eql('Supplier A'); });",
+              "pm.test('sorted by price', () => { const p = hotels.map(h => h.price); pm.expect(p).to.eql([...p].sort((a,b)=>a-b)); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hotels?city=delhi",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "delhi"
+            }
+          ]
+        },
+        "description": "Runs the Temporal workflow: calls both suppliers in parallel, dedupes by name, keeps the cheapest offer, saves to Redis."
+      }
+    },
+    {
+      "name": "3. Hotels - Delhi filtered by price (Redis)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const hotels = pm.response.json();",
+              "pm.test('every price is within 3000-6000', () => hotels.forEach(h => { pm.expect(h.price).to.be.within(3000, 6000); }));",
+              "pm.test('expected hotels', () => pm.expect(hotels.map(h => h.name)).to.eql(['Lemon Tree','Holtin','Radison']));",
+              "pm.test('served from Redis', () => pm.expect(pm.response.headers.get('X-Data-Source')).to.eql('cache'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hotels?city=delhi&minPrice=3000&maxPrice=6000",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "delhi"
+            },
+            {
+              "key": "minPrice",
+              "value": "3000"
+            },
+            {
+              "key": "maxPrice",
+              "value": "6000"
+            }
+          ]
+        },
+        "description": "Price filtering is done inside Redis with ZRANGEBYSCORE on a sorted set (score = price)."
+      }
+    },
+    {
+      "name": "4. Hotels - City with no results",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('empty array', () => pm.expect(pm.response.json()).to.eql([]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hotels?city=goa",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "goa"
+            }
+          ]
+        },
+        "description": ""
+      }
+    },
+    {
+      "name": "5. Hotels - Missing city (validation)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+              "pm.test('error message', () => pm.expect(pm.response.json().error).to.include('city is required'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hotels",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "hotels"
+          ]
+        },
+        "description": ""
+      }
+    },
+    {
+      "name": "6. Hotels - Invalid price range (validation)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hotels?city=delhi&minPrice=6000&maxPrice=1000",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "delhi"
+            },
+            {
+              "key": "minPrice",
+              "value": "6000"
+            },
+            {
+              "key": "maxPrice",
+              "value": "1000"
+            }
+          ]
+        },
+        "description": ""
+      }
+    },
+    {
+      "name": "7. Mock - Supplier A hotels",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('supplier format', () => pm.response.json().forEach(h => pm.expect(h).to.have.all.keys('hotelId','name','price','city','commissionPct')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/supplierA/hotels?city=delhi",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "supplierA",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "delhi"
+            }
+          ]
+        },
+        "description": ""
+      }
+    },
+    {
+      "name": "8. Mock - Supplier B hotels",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/supplierB/hotels?city=delhi",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "supplierB",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "delhi"
+            }
+          ]
+        },
+        "description": ""
+      }
+    },
+    {
+      "name": "9. Simulate Supplier B DOWN",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Supplier B is now down', () => pm.expect(pm.response.json().up).to.eql(false));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/mock/suppliers/B/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mock",
+            "suppliers",
+            "B",
+            "status"
+          ]
+        },
+        "description": "Makes /supplierB/hotels return 503 until switched back up.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"up\": false}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "10. Health - degraded with Supplier B down",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const b = pm.response.json();",
+              "pm.test('status is degraded', () => pm.expect(b.status).to.eql('degraded'));",
+              "pm.test('Supplier B is down', () => pm.expect(b.suppliers.supplierB.status).to.eql('down'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": ""
+      }
+    },
+    {
+      "name": "11. Hotels - Delhi with Supplier B down (partial result)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('still 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('X-Failed-Suppliers header is B', () => pm.expect(pm.response.headers.get('X-Failed-Suppliers')).to.eql('B'));",
+              "pm.test('only Supplier A offers', () => pm.response.json().forEach(h => pm.expect(h.supplier).to.eql('Supplier A')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hotels?city=delhi",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "delhi"
+            }
+          ]
+        },
+        "description": "The workflow retries Supplier B 3 times (about 3 s), then returns Supplier A's hotels instead of failing."
+      }
+    },
+    {
+      "name": "12. Simulate Supplier A DOWN (both suppliers now down)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Supplier A is now down', () => pm.expect(pm.response.json().up).to.eql(false));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/mock/suppliers/A/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mock",
+            "suppliers",
+            "A",
+            "status"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"up\": false}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "13. Health - down (503) with both suppliers down",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('503', () => pm.response.to.have.status(503));",
+              "pm.test('status is down', () => pm.expect(pm.response.json().status).to.eql('down'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": ""
+      }
+    },
+    {
+      "name": "14. Hotels - Delhi with BOTH suppliers down (stale fallback)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('still 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('X-Data-Source is stale', () => pm.expect(pm.response.headers.get('X-Data-Source')).to.eql('stale'));",
+              "pm.test('X-Data-Stale is true', () => pm.expect(pm.response.headers.get('X-Data-Stale')).to.eql('true'));",
+              "pm.test('X-Stale-Since is set', () => pm.expect(pm.response.headers.get('X-Stale-Since')).to.match(/^\\d{4}-/));",
+              "pm.test('last good list returned', () => pm.expect(pm.response.json()).to.be.an('array').that.is.not.empty);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hotels?city=delhi",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "delhi"
+            }
+          ]
+        },
+        "description": "Both suppliers fail after retries, so the API serves the last good list from Redis (kept 24 h) instead of returning 503."
+      }
+    },
+    {
+      "name": "15. Hotels - City never cached with both down (503)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('503 when there is no last good list', () => pm.response.to.have.status(503));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hotels?city=mumbai",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "hotels"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "mumbai"
+            }
+          ]
+        },
+        "description": "Run this collection on a fresh stack: mumbai has not been fetched before, so there is nothing to fall back to."
+      }
+    },
+    {
+      "name": "16. Restore Supplier A",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Supplier A is back up', () => pm.expect(pm.response.json().up).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/mock/suppliers/A/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mock",
+            "suppliers",
+            "A",
+            "status"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"up\": true}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "17. Restore Supplier B",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Supplier B is back up', () => pm.expect(pm.response.json().up).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/mock/suppliers/B/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mock",
+            "suppliers",
+            "B",
+            "status"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"up\": true}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
